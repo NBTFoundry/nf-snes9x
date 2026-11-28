@@ -206,9 +206,9 @@ class PackageTest(unittest.TestCase):
             out = subprocess.run([str(verify), str(package), str(public), "snes9x", "nbt_6.5_armv7"],
                                  check=True, capture_output=True, text=True).stdout
             self.assertIn("app=snes9x\n", out)
-            self.assertIn("bridge=1.7\n", out)
+            self.assertIn("bridge=1.11\n", out)
             self.assertIn("bridge-uses=show,controller,files,runner\n", out)
-            self.assertIn("bridge-optional=status,live-settings,gamepad\n", out)
+            self.assertIn("bridge-optional=status,live-settings,gamepad,companion\n", out)
             raw = package.read_bytes()
             manifest = raw[24 : 24 + int.from_bytes(raw[8:12], "big")].decode("ascii")
             self.assertIn("bridge-files=sfc,smc,fig,swc|16|1024\n", manifest)

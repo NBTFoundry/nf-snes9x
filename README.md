@@ -97,12 +97,12 @@ Changed from the phone app or NBT Manager's settings page; they apply at once.
 ## Bridge
 
 The package carries the module (built with the NBT toolchain, run by NBT
-Manager's `nbt-runner`) and declares bridge 1.7: `show`, `controller`, `files`
+Manager's `nbt-runner`) and declares bridge 1.11: `show`, `controller`, `files`
 and `runner` required,
-`status`, `live-settings` and `gamepad` optional, and the files policy
+`status`, `live-settings`, `gamepad` and `companion` (the phone page) optional, and the files policy
 `sfc,smc,fig,swc|16|1024`. It also carries what the phone app shows before an
 install (the Snes9x version, the project, the licence, notices), so it needs
-NBT Manager 0.3.1 or later. Snes9x reports the game played as its status. NBT
+NBT Manager 0.8.0 or later. Snes9x reports the game played as its status. NBT
 Manager keeps its standard error as its log (shown, shared and cleared from the
 phone app); the Debug log setting adds tracing and the core's debug messages.
 
@@ -123,7 +123,7 @@ The desktop build lists the games in `NBT_FILES_DIR` and keeps saves in
 tests make a small cartridge of their own; no game is needed.
 
 Head unit: a module, built with the NBT toolchain (`make -C ../sdk toolchain`
-once), which NBT Manager's `nbt-runner` loads (bridge 1.7, `runner`):
+once), which NBT Manager's `nbt-runner` loads (`runner`):
 
 ```sh
 make -j"$(nproc)" module                                       # build/nbt-snes9x.so
