@@ -156,7 +156,7 @@ class PlayTest(unittest.TestCase):
         app = self.start()
         self.press(0)
         self.tap(SOUTH)  # the only game; notes.txt is not one
-        app.wait(r"game Test Game\.sfc: 256x2\d\d, 60\.\d+ fps")
+        app.wait(r"game: 256x2\d\d, 60\.\d+ fps")
         self.menu(1)  # Save state
         app.wait(r"State saved in slot 1")
         state = self.data / "states" / "Test Game.sfc.state1"
@@ -172,7 +172,7 @@ class PlayTest(unittest.TestCase):
         app = self.start(region="pal")
         self.press(0)
         self.tap(SOUTH)
-        app.wait(r"game Test Game\.sfc: 256x2\d\d, 50\.\d+ fps")
+        app.wait(r"game: 256x2\d\d, 50\.\d+ fps")
         self.assertEqual(app.stop(), 0)
 
 
