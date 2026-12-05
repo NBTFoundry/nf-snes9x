@@ -48,3 +48,8 @@ Snes9x may be used and shared for non-commercial purposes only. No game is inclu
 --text=
 --text
 Source, licences and notices: https://github.com/NBTFoundry/nf-snes9x
+
+--icon
+release/icon.png
+--name
+Snes9x
