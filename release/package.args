@@ -9,7 +9,7 @@ snes9x
 --compat
 nbt_6.5_armv7
 --bridge
-1.11
+1.23
 --bridge-uses
 show,controller,files,runner
 --bridge-optional
