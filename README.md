@@ -50,7 +50,8 @@ all (NBT Manager's `files` capability). Zipped games are not read.
 
 Snes9x opens on its game list, the last game played focused. In a game, the
 pause menu has Resume, Save state, Load state, the slot (1 to 4), Reset,
-Choose another game and Quit. Battery saves are written when they change (at
+Choose another game and Quit. The list and the menus are in NBT Manager's
+look, brand theme and language. Battery saves are written when they change (at
 most every 10 seconds) and on leaving; they and the states stay in Snes9x's
 data folder across updates.
 
@@ -75,7 +76,7 @@ as on the original: the bottom button is B, the right one A.
 
 In the menus the D-pad, left stick, knob or tilts move, the bottom button
 (push) chooses and the right button (BACK) goes back; LB and RB (L1, R1) jump
-ten games. The menus name the buttons of the pad in use, and a notice says
+a page; a tap on the screen chooses too. The menus name the buttons of the pad in use, and a notice says
 when a pad is plugged in or removed: the iDrive controller then plays. The
 knob holds L or R for 150 ms per detent. Which pads are supported is up to
 NBT Manager (`NBTFoundry/manager: docs/gamepad-bridge.md`).
@@ -191,4 +192,6 @@ and may be distributed only on those terms. Original NBTFoundry logos and
 artwork are MPL-2.0; copyright permission for artwork does not grant trademark
 rights or imply endorsement by BMW AG or Nintendo.
 
-See [legal/README.md](legal/README.md) for third-party license notices.
+The SDK's UI kit draws the menus with LVGL (MIT) and the Montserrat and Noto
+Sans CJK fonts (OFL-1.1). See [legal/README.md](legal/README.md) for
+third-party license notices.
