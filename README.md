@@ -21,7 +21,7 @@ saves, save states and a pause menu. Games come from the NBT Manager phone app
 or a USB stick, copied to the head unit's hard disk. Installed and launched
 through NBT Manager.
 
-**Supported head units:** BMW NBT Evo (iDrive 6). The [original NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
+**Supported head units:** BMW NBT EVO (iDrive 6). The [NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
 has a separate beta build, drawn by the CPU.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
@@ -133,7 +133,7 @@ make APP_KEY=/path/to/apps-signing-key.pem package             # build/snes9x-<v
 make vm-test QNX_ENV=… QNX_SCREEN_LIBDIR=…                     # the module in the SDK's QNX 6.5 VM
 ```
 
-The original NBT (x86, `sdk/docs/native-apps.md`) runs the same sources: add
+The NBT (x86, `sdk/docs/native-apps.md`) runs the same sources: add
 `QNX_CPU=x86 BUILD_DIR=build/x86` to these (`build/x86/snes9x-<version>-x86.nbt`;
 its `vm-test` needs the unit's libraries in `QNX_SCREEN_LIBDIR`). Its GPU has
 no shader compiler: the SDK's libretro host scales the frame on the CPU and
@@ -141,10 +141,10 @@ draws the menus over it. `vm-test` runs a health check, then the tests'
 cartridge (`tests/cartridge.py`) until the manager's stop; its frame times
 are the VM's, not the car's.
 
-NBT Evo stops a misaligned access with SIGBUS, which x86 never shows: there the
+NBT EVO stops a misaligned access with SIGBUS, which x86 never shows: there the
 module's core reads memory byte by byte where `port.h` would make unaligned
 accesses (`src/compat/snes9x_aligned.h`), and `test-align` runs the tests with
-that header under the alignment sanitizer. The original NBT's Atom takes
+that header under the alignment sanitizer. The NBT's Atom takes
 `port.h`'s own word accesses. The module leaves out Snes9x's NTSC
 filter (`filter/snes_ntsc.c`, LGPL-2.1: a module runs inside `nbt-runner`, which
 links the car's own libraries, and LGPL code only runs in a guest); the
@@ -169,7 +169,7 @@ tag runs `.github/workflows/release.yml`: NBT Manager's application release
 workflow builds the module on a plain runner with the NBT toolchain (no private
 image), signs it with the apps key after a maintainer approves the run (the
 `release` environment, secret `APPS_SIGNING_KEY`, tags `v*` only) and publishes
-`snes9x-X.Y.Z.nbt` and `snes9x-X.Y.Z-x86.nbt` (the original NBT), sequence
+`snes9x-X.Y.Z.nbt` and `snes9x-X.Y.Z-x86.nbt` (the NBT), sequence
 `X*1000000 + Y*1000 + Z`. `release/sdk.ref` is the SDK commit both build
 against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.23.0).
 
@@ -180,7 +180,7 @@ against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.23.0).
 - The core's static constructors run under the head unit's loader.
 - The profile follows a pad plugged in and out; the iDrive controller plays
   without one.
-- The original NBT: full speed on its Atom with the frame scaled by the CPU,
+- The NBT: full speed on its Atom with the frame scaled by the CPU,
   sound, controls and the return to iDrive.
 
 ## Layout
