@@ -21,7 +21,7 @@ saves, save states and a pause menu. Games come from the NBT Manager phone app
 or a USB stick, copied to the head unit's hard disk. Installed and launched
 through NBT Manager.
 
-**Supported head units:** BMW NBT Evo (iDrive 6). The [earlier NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
+**Supported head units:** BMW NBT Evo (iDrive 6). The [original NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
 has a separate beta build, drawn by the CPU.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
