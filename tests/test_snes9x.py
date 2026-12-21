@@ -16,38 +16,15 @@ import tempfile
 import time
 import unittest
 
+from cartridge import cartridge
+
 ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("NBT_SNES9X_APP", ROOT / "build/nbt-snes9x-host"))
 MGR_DIR = Path(os.environ.get("NBT_MGR_DIR", ROOT.parent / "manager"))
+VERIFY = Path(os.environ.get("NBT_VERIFY", MGR_DIR / "build" / "nbt-verify"))
 
 SOUTH, VIEW, MENU, DOWN = 1 << 0, 1 << 6, 1 << 7, 1 << 12
 XBOX = 1
-
-
-def cartridge() -> bytes:
-    """32 KiB LoROM with 2 KiB of battery-backed RAM: writes 0x42 to its
-    first byte, then loops."""
-    rom = bytearray(0x8000)
-    code = bytes([0x78, 0x18, 0xFB,  # SEI; CLC; XCE (native mode)
-                  0xA9, 0x42,  # LDA #$42
-                  0x8F, 0x00, 0x00, 0x70,  # STA $700000 (cartridge RAM)
-                  0x80, 0xFE])  # BRA * (forever)
-    rom[: len(code)] = code
-    rom[0x10] = 0x40  # RTI, for the interrupts
-    header = 0x7FC0
-    rom[header : header + 21] = b"NBT TEST CARTRIDGE   "
-    rom[header + 0x15] = 0x20  # LoROM
-    rom[header + 0x16] = 0x02  # ROM, RAM and battery
-    rom[header + 0x17] = 0x05  # 32 KiB of ROM
-    rom[header + 0x18] = 0x01  # 2 KiB of RAM
-    rom[header + 0x19] = 0x01  # North America
-    for vector in (0x7FEA, 0x7FEE, 0x7FFA, 0x7FFE):  # NMI and IRQ, native and emulation
-        rom[vector : vector + 2] = struct.pack("<H", 0x8010)
-    rom[0x7FFC:0x7FFE] = struct.pack("<H", 0x8000)  # reset
-    rom[header + 0x1C : header + 0x20] = b"\xff\xff\x00\x00"
-    checksum = sum(rom) & 0xFFFF
-    rom[header + 0x1C : header + 0x20] = struct.pack("<HH", checksum ^ 0xFFFF, checksum)
-    return bytes(rom)
 
 
 def xvfb():
@@ -176,51 +153,80 @@ class PlayTest(unittest.TestCase):
         self.assertEqual(app.stop(), 0)
 
 
+EM_386, EM_ARM = 3, 40
+
+
+def manifest_of(package):
+    raw = package.read_bytes()
+    return raw[24 : 24 + int.from_bytes(raw[8:12], "big")].decode("ascii")
+
+
 class PackageTest(unittest.TestCase):
-    def test_the_package_declares_files_and_its_settings(self):
-        verify = MGR_DIR / "build" / "nbt-verify"
-        if not (MGR_DIR / "tools/package.py").exists() or not verify.exists():
+    def setUp(self):
+        self.verify = VERIFY
+        if not (MGR_DIR / "tools/package.py").exists() or not self.verify.exists():
             self.skipTest("the manager's tools/package.py or build/nbt-verify is missing")
         if not shutil.which("openssl"):
             self.skipTest("openssl is missing")
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            key, public = tmp / "app.key", tmp / "app.pub"
-            subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
-            subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-out", public], check=True,
-                           capture_output=True)
-            # A stand-in for the module: ARM ET_DYN with the SDK's NBT ABI note.
-            binary = tmp / "stand-in.so"
-            note = struct.pack("<III", 4, 12, 1) + b"NBT\0" + struct.pack("<III", 1, 1, 1)
-            elf = bytearray(52)
-            elf[:7] = b"\x7fELF\x01\x01\x01"
-            struct.pack_into("<HHI", elf, 16, 3, 40, 1)
-            struct.pack_into("<I", elf, 28, 52)
-            struct.pack_into("<HHH", elf, 40, 52, 32, 1)
-            phdr = struct.pack("<IIIIIIII", 4, 84, 0, 0, len(note), len(note), 4, 4)
-            binary.write_bytes(bytes(elf) + phdr + note)
-            subprocess.run(["make", "-s", "-C", str(ROOT), "package", f"BUILD_DIR={tmp}",
-                            f"PACKAGE_INPUT={binary}", f"APP_KEY={key}", f"NBT_MGR_DIR={MGR_DIR}",
-                            "APP_VERSION=1.63.0"], check=True, capture_output=True)
-            package = tmp / "snes9x-1.63.0.nbt"
-            out = subprocess.run([str(verify), str(package), str(public), "snes9x", "nbt_6.5_armv7"],
-                                 check=True, capture_output=True, text=True).stdout
-            self.assertIn("app=snes9x\n", out)
-            self.assertIn("bridge=1.23\n", out)
-            self.assertIn("bridge-uses=show,controller,files,runner\n", out)
-            self.assertIn("bridge-optional=status,live-settings,gamepad,companion\n", out)
-            raw = package.read_bytes()
-            manifest = raw[24 : 24 + int.from_bytes(raw[8:12], "big")].decode("ascii")
-            self.assertIn("bridge-files=sfc,smc,fig,swc|16|1024\n", manifest)
-            for setting in ("aspect|Aspect|4-3|4-3,pixel,full", "region|Region|auto|auto,ntsc,pal",
-                            "frameskip|Frame skip|off|off,auto,1,2"):
-                self.assertIn(f"setting={setting}\n", manifest)
-            # What the phone app shows before an install: upstream's version, project
-            # and licence, then text.
-            self.assertRegex(manifest, r"\nproperty=Snes9x\|[0-9.]+\n")
-            self.assertIn("property=Project|Snes9x (https://github.com/snes9xgit/snes9x)\n", manifest)
-            self.assertIn("property=Licence|Snes9x licence (non-commercial)\n", manifest)
-            self.assertIn("\ntext=\n", manifest)
+        self.tmp = Path(tempfile.mkdtemp(prefix="nbt-snes9x-package-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.key, self.public = self.tmp / "app.key", self.tmp / "app.pub"
+        subprocess.run(["openssl", "genrsa", "-out", self.key, "3072"], check=True, capture_output=True)
+        subprocess.run(["openssl", "rsa", "-in", self.key, "-pubout", "-out", self.public], check=True,
+                       capture_output=True)
+
+    def package(self, machine, *make_args):
+        """`make package` of a stand-in for the module: an ET_DYN of that
+        machine with the SDK's NBT ABI note."""
+        binary = self.tmp / "stand-in.so"
+        note = struct.pack("<III", 4, 12, 1) + b"NBT\0" + struct.pack("<III", 1, 1, 1)
+        elf = bytearray(52)
+        elf[:7] = b"\x7fELF\x01\x01\x01"
+        struct.pack_into("<HHI", elf, 16, 3, machine, 1)
+        struct.pack_into("<I", elf, 28, 52)
+        struct.pack_into("<HHH", elf, 40, 52, 32, 1)
+        phdr = struct.pack("<IIIIIIII", 4, 84, 0, 0, len(note), len(note), 4, 4)
+        binary.write_bytes(bytes(elf) + phdr + note)
+        subprocess.run(["make", "-s", "-C", str(ROOT), "package", f"BUILD_DIR={self.tmp}",
+                        f"PACKAGE_INPUT={binary}", f"APP_KEY={self.key}", f"NBT_MGR_DIR={MGR_DIR}",
+                        "APP_VERSION=1.63.0", *make_args], check=True, capture_output=True)
+
+    def test_the_original_nbt_has_its_own_package(self):
+        self.package(EM_386, "QNX_CPU=x86")
+        package = self.tmp / "snes9x-1.63.0-x86.nbt"
+        manifest = manifest_of(package)
+        self.assertIn("\nplatform=qnx6.5-x86\n", manifest)
+        self.assertIn("bridge-files=sfc,smc,fig,swc|16|1024\n", manifest)
+        usage = subprocess.run([str(self.verify)], capture_output=True, text=True).stderr
+        if "--platform" not in usage:
+            self.skipTest(f"{self.verify} predates --platform: build it again")
+        out = subprocess.run([str(self.verify), "--platform", "qnx6.5-x86", str(package), str(self.public),
+                              "snes9x", "nbt_6.5_armv7"], check=True, capture_output=True, text=True).stdout
+        self.assertIn("app=snes9x\n", out)
+        refused = subprocess.run([str(self.verify), str(package), str(self.public), "snes9x", "nbt_6.5_armv7"],
+                                 capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0, "NBT Evo's verifier took the original NBT's package")
+
+    def test_the_package_declares_files_and_its_settings(self):
+        self.package(EM_ARM)
+        package = self.tmp / "snes9x-1.63.0.nbt"
+        out = subprocess.run([str(self.verify), str(package), str(self.public), "snes9x", "nbt_6.5_armv7"],
+                             check=True, capture_output=True, text=True).stdout
+        self.assertIn("app=snes9x\n", out)
+        self.assertIn("bridge=1.23\n", out)
+        self.assertIn("bridge-uses=show,controller,files,runner\n", out)
+        self.assertIn("bridge-optional=status,live-settings,gamepad,companion\n", out)
+        manifest = manifest_of(package)
+        self.assertIn("bridge-files=sfc,smc,fig,swc|16|1024\n", manifest)
+        for setting in ("aspect|Aspect|4-3|4-3,pixel,full", "region|Region|auto|auto,ntsc,pal",
+                        "frameskip|Frame skip|off|off,auto,1,2"):
+            self.assertIn(f"setting={setting}\n", manifest)
+        # What the phone app shows before an install: upstream's version, project
+        # and licence, then text.
+        self.assertRegex(manifest, r"\nproperty=Snes9x\|[0-9.]+\n")
+        self.assertIn("property=Project|Snes9x (https://github.com/snes9xgit/snes9x)\n", manifest)
+        self.assertIn("property=Licence|Snes9x licence (non-commercial)\n", manifest)
+        self.assertIn("\ntext=\n", manifest)
 
 
 if __name__ == "__main__":

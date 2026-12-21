@@ -129,11 +129,14 @@ format:
 	clang-format -i src/*.cpp src/*.hpp src/compat/*.h src/compat/*.c tests/*.cpp
 
 # --- The head unit: a module, run by nbt-runner (sdk/module). The same core and application, compiled with the NBT toolchain
-# against picolibc and libc++. The head unit stops a misaligned access with
-# SIGBUS: the core reads memory byte by byte where port.h would make unaligned
-# accesses (src/compat/snes9x_aligned.h). ---
+# against picolibc and libc++. NBT Evo stops a misaligned access with
+# SIGBUS: there the core reads memory byte by byte where port.h would make
+# unaligned accesses (src/compat/snes9x_aligned.h). The original NBT's Atom
+# (QNX_CPU=x86, BUILD_DIR=build/x86) reads them itself: port.h's own word
+# accesses. ---
+MOD_ALIGNED := $(if $(filter x86,$(QNX_CPU)),,-include src/compat/snes9x_aligned.h)
 MOD_CORE_CXXFLAGS := $(NBT_MOD_CXXFLAGS) -O2 -std=c++11 -w -fno-exceptions -fno-rtti \
-	-include src/compat/snes9x_aligned.h $(CORE_INC) $(CORE_DEFS)
+	$(MOD_ALIGNED) $(CORE_INC) $(CORE_DEFS)
 MOD_CORE_CFLAGS := $(NBT_MOD_CFLAGS) -O2 -std=gnu99 -w $(CORE_INC) $(CORE_DEFS)
 MOD_APP_CXXFLAGS := $(NBT_MOD_CXXFLAGS) -O2 -std=c++11 -Wall -Wextra -Werror -fno-exceptions -fno-rtti \
 	$(APP_INC)
@@ -170,6 +173,31 @@ $(MOD_APP): $(MOD_OBJ) $(NBT_SDK_MOD_DEPS)
 .PHONY: module
 module: $(MOD_APP)
 
+# --- The module in the SDK's QNX 6.5 VM under QEMU (no GPU, no sound: both
+# faked; sdk/docs/native-apps.md for what its nbt-runner needs): a health
+# check, then the tests' own cartridge played (--game) until the manager's
+# SIGTERM. With QNX_CPU=x86 (the original NBT; BUILD_DIR=build/x86) the
+# frames come from the CPU (fake-video). The core's frame time in the log
+# ("core: N frames, X ms each") is the VM's, not the car's. ---
+VM_GAME := $(BUILD_DIR)/Test.sfc
+$(VM_GAME): tests/cartridge.py
+	@mkdir -p $(dir $@)
+	python3 tests/cartridge.py $@
+VM_PLAY := NBT_LAUNCH=user NBT_SURFACE=5 NBT_RUNNER_FAKE_GL=1 NBT_RUNNER_FAKE_AUDIO=1 NBT_DATA_DIR=/dev/shmem \
+	NBT_FILES_DIR=/proc/boot
+
+.PHONY: vm-test
+vm-test: $(NBT_SDK_RUNNER) $(MOD_APP) $(VM_GAME)
+	@test -n "$(NBT_SDK_VM_RUN)" || { echo "$(NBT_SDK_ROOT) has no VM: update that SDK checkout"; exit 1; }
+	QEMU_RUN_SECS=150 $(NBT_SDK_VM_RUN) \
+		-c "NBT_LAUNCH=check NBT_DATA_DIR=/dev/shmem nbt-runner --nbt-payload /proc/boot/$(notdir $(MOD_APP)) &" \
+		-c "waitfor /none 10" -c "slay -s TERM nbt-runner" -c "waitfor /none 3" \
+		-c "$(VM_PLAY) nbt-runner --nbt-payload /proc/boot/$(notdir $(MOD_APP)) --game $(notdir $(VM_GAME)) &" \
+		-c "waitfor /none 40" -c "slay -s TERM nbt-runner" -c "waitfor /none 5" \
+		-x 'stage: check' -x 'core Snes9x ' -x 'game: 256x2[0-9][0-9], 60\.[0-9]+ fps' \
+		-x 'core: [1-9][0-9]* frames, [0-9.]+ ms each' -x 'fake-(gl|video): closed: [1-9][0-9]* frames' \
+		$^
+
 # The core as the module build compiles it (src/compat/snes9x_aligned.h), run
 # by the tests on the desktop with the alignment sanitizer: the head unit
 # stops a misaligned access with SIGBUS, which x86 never shows.
@@ -186,13 +214,15 @@ package-args:
 # --- The signed package (release/package.args describes it) ---
 # The module: NBT Manager's nbt-runner runs it (bridge 1.7, runner).
 PACKAGE_INPUT ?= $(MOD_APP)
-PACKAGE := $(BUILD_DIR)/snes9x-$(APP_VERSION).nbt
+# QNX_CPU=x86: the original NBT's package, snes9x-<version>-x86.nbt.
+PACKAGE := $(BUILD_DIR)/snes9x-$(APP_VERSION)$(if $(filter x86,$(QNX_CPU)),-x86).nbt
+PACKAGE_PLATFORM := $(if $(filter x86,$(QNX_CPU)),--platform qnx6.5-x86)
 
 package: $(PACKAGE_INPUT)
 	@test -f "$(APP_KEY)" || { echo "APP_KEY must name the RSA signing key"; exit 1; }
 	@test -f "$(NBT_MGR_DIR)/tools/package.py" || { echo "NBT_MGR_DIR=$(NBT_MGR_DIR) has no tools/package.py"; exit 1; }
 	rm -f $(PACKAGE)
-	python3 $(NBT_MGR_DIR)/tools/package.py @release/package.args \
+	python3 $(NBT_MGR_DIR)/tools/package.py @release/package.args $(PACKAGE_PLATFORM) \
 		--version "$(APP_VERSION)" \
 		--sequence "$(APP_SEQ)" \
 		--key "$(APP_KEY)" \

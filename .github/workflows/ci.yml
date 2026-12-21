@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # The host build and tests, the same under ASan/UBSan, the core under the
-# alignment sanitizer (the head unit stops a misaligned access), against the
+# alignment sanitizer (NBT Evo stops a misaligned access), against the
 # NBTFoundry/sdk commit in release/sdk.ref, and the module built with the NBT
-# toolchain release that SDK pins.
+# toolchain release that SDK pins, for NBT Evo (arm) and the original NBT
+# (x86). The VM test runs locally (README).
 name: ci
 
 on:
@@ -57,6 +58,11 @@ jobs:
         run: make -C app -j"$(nproc)" test-align
 
   module:
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm: NBT Evo; x86: the original NBT, same sources.
+        cpu: [arm, x86]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -78,4 +84,7 @@ jobs:
           submodules: true
           persist-credentials: false
       - run: make -C sdk toolchain
-      - run: make -C app -j"$(nproc)" module
+      - if: matrix.cpu == 'arm'
+        run: make -C app -j"$(nproc)" module
+      - if: matrix.cpu == 'x86'
+        run: make -C app -j"$(nproc)" module QNX_CPU=x86 BUILD_DIR=build/x86

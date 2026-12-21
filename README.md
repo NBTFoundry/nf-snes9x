@@ -21,8 +21,8 @@ saves, save states and a pause menu. Games come from the NBT Manager phone app
 or a USB stick, copied to the head unit's hard disk. Installed and launched
 through NBT Manager.
 
-**Supported head units:** BMW NBT Evo (iDrive 6). Support for the earlier NBT
-may come later.
+**Supported head units:** BMW NBT Evo (iDrive 6). The [earlier NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
+has a separate beta build, drawn by the CPU.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
 [manager](https://github.com/NBTFoundry/manager) ·
@@ -130,20 +130,31 @@ once), which NBT Manager's `nbt-runner` loads (`runner`):
 make -j"$(nproc)" module                                       # build/nbt-snes9x.so
 make test-align                                                # the core under UBSan's alignment check
 make APP_KEY=/path/to/apps-signing-key.pem package             # build/snes9x-<version>.nbt
+make vm-test QNX_ENV=… QNX_SCREEN_LIBDIR=…                     # the module in the SDK's QNX 6.5 VM
 ```
 
-The head unit stops a misaligned access with SIGBUS, which x86 never shows: the
+The original NBT (x86, `sdk/docs/native-apps.md`) runs the same sources: add
+`QNX_CPU=x86 BUILD_DIR=build/x86` to these (`build/x86/snes9x-<version>-x86.nbt`;
+its `vm-test` needs the unit's libraries in `QNX_SCREEN_LIBDIR`). Its GPU has
+no shader compiler: the SDK's libretro host scales the frame on the CPU and
+draws the menus over it. `vm-test` runs a health check, then the tests'
+cartridge (`tests/cartridge.py`) until the manager's stop; its frame times
+are the VM's, not the car's.
+
+NBT Evo stops a misaligned access with SIGBUS, which x86 never shows: there the
 module's core reads memory byte by byte where `port.h` would make unaligned
 accesses (`src/compat/snes9x_aligned.h`), and `test-align` runs the tests with
-that header under the alignment sanitizer. The module leaves out Snes9x's NTSC
+that header under the alignment sanitizer. The original NBT's Atom takes
+`port.h`'s own word accesses. The module leaves out Snes9x's NTSC
 filter (`filter/snes_ntsc.c`, LGPL-2.1: a module runs inside `nbt-runner`, which
 links the car's own libraries, and LGPL code only runs in a guest); the
 application never turns it on, and `src/compat/snes_ntsc_off.c` stands in for
 it. `package` signs the module with NBT Manager's packer
 (`../manager/tools/package.py`, or `NBT_MGR_DIR`), described by
 `release/package.args`; `make package-args` writes the Snes9x version the pin
-builds, and `make test` fails when it lags. `make notice` writes
-`legal/NOTICE.txt`.
+builds, and `make test` fails when it lags; the package tests need the
+manager's `build/nbt-verify` (or `NBT_VERIFY`), with `--platform` for the x86
+one. `make notice` writes `legal/NOTICE.txt`.
 
 Seven core sources have static constructors (`apu`, `bml`, `controls`,
 `globals`, `sdsp`, `smp`, `spc7110`), run by the loader before `main`; our own
@@ -152,14 +163,15 @@ objects have none (`check-static-init`).
 ## Releases
 
 `.github/workflows/ci.yml` runs the host tests, the same under ASan/UBSan, the
-alignment check and the module build on every push and pull request. A `vX.Y.Z`
+alignment check and the module builds for both head units on every push and
+pull request. A `vX.Y.Z`
 tag runs `.github/workflows/release.yml`: NBT Manager's application release
 workflow builds the module on a plain runner with the NBT toolchain (no private
 image), signs it with the apps key after a maintainer approves the run (the
 `release` environment, secret `APPS_SIGNING_KEY`, tags `v*` only) and publishes
-`snes9x-X.Y.Z.nbt`, sequence `X*1000000 + Y*1000 + Z`. `release/sdk.ref` is the
-SDK commit both build against: [SDK
-0.19.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.19.0).
+`snes9x-X.Y.Z.nbt` and `snes9x-X.Y.Z-x86.nbt` (the original NBT), sequence
+`X*1000000 + Y*1000 + Z`. `release/sdk.ref` is the SDK commit both build
+against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.23.0).
 
 ## To confirm on the head unit
 
@@ -168,6 +180,8 @@ SDK commit both build against: [SDK
 - The core's static constructors run under the head unit's loader.
 - The profile follows a pad plugged in and out; the iDrive controller plays
   without one.
+- The original NBT: full speed on its Atom with the frame scaled by the CPU,
+  sound, controls and the return to iDrive.
 
 ## Layout
 
@@ -177,7 +191,7 @@ SDK commit both build against: [SDK
 | `src/main.cpp` | The application: the SDK's libretro host with Snes9x's settings |
 | `src/controls.*` | The SNES layout for each pad family, the iDrive controller and the keyboard |
 | `src/compat/` | Byte-wise memory access for the head unit (`snes9x_aligned.h`); the module's stand-in for the NTSC filter (`snes_ntsc_off.c`) |
-| `tests/` | Controls unit test (`controls_test.cpp`), play and package tests (`test_snes9x.py`) |
+| `tests/` | Controls unit test (`controls_test.cpp`), play and package tests (`test_snes9x.py`), the tests' cartridge (`cartridge.py`) |
 | `tools/` | Snes9x version for the package (`package_version.py`), notices (`make_notice.py`) |
 | `release/` | The package description and the SDK commit to build against |
 
